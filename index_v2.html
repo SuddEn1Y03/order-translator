@@ -1,0 +1,57 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>The Order Translator · V2 — Supply-chain simulator</title>
+  <meta name="description" content="V2: a supply-chain simulation of one Chinese export order — client, workshop decisions, delivery settlement. Reuses V1 bilingual copy; claims reviewed by the author.">
+  <link rel="stylesheet" href="css/style_v2.css">
+</head>
+<body class="v2">
+  <header class="v2-header">
+    <div class="v2-brand">
+      <span class="v2-seal" aria-hidden="true">译</span>
+      <div class="v2-brand-text">
+        <p class="v2-title">The Order Translator · V2</p>
+        <p class="v2-sub">订单的视觉翻译器 · 产业链叙事模拟器 / Supply-chain simulator</p>
+      </div>
+    </div>
+    <nav class="v2-nav">
+      <a class="v2-link" href="index_v1.html">← V1 桌游版</a>
+    </nav>
+  </header>
+
+  <main class="v2-main">
+    <ol class="v2-steps" id="v2-steps" aria-label="Stages 阶段"></ol>
+
+    <section class="v2-board">
+      <div class="v2-scene">
+        <div class="v2-frame">
+          <img id="v2-image" src="images/A-P1.jpg" alt="European armorial bookplate 欧洲纹章藏书票">
+        </div>
+        <p class="v2-caption" id="v2-caption"></p>
+      </div>
+
+      <div class="v2-panel" id="v2-panel" aria-live="polite">
+        <!-- rendered by script_v2.js -->
+      </div>
+    </section>
+
+    <aside class="v2-feedback" id="v2-feedback" aria-live="polite">
+      <p class="v2-feedback-empty" id="v2-feedback-empty">
+        点击右侧选项，这里会出现对应的艺术史笔记。Choose an option to see its art-history note.
+      </p>
+      <div class="v2-feedback-body" id="v2-feedback-body" hidden></div>
+    </aside>
+  </main>
+
+  <footer class="v2-footer">
+    <span>Reused V1 bilingual copy · claims reviewed by the author</span>
+    <span>Static HTML / CSS / JS · no external libraries</span>
+  </footer>
+
+  <script src="js/data.js"></script>
+  <script src="js/data_v2.js"></script>
+  <script src="js/script_v2.js"></script>
+</body>
+</html>

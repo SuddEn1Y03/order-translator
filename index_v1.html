@@ -1,0 +1,80 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>The Order Translator · 订单的视觉翻译器</title>
+  <meta name="description" content="Art History × Economic Dimension — a playful, step-by-step site on Cantonese export art. All historical claims are flagged 'to be verified'.">
+  <link rel="stylesheet" href="css/style.css">
+</head>
+<body data-view="intro" class="ui-arcade">
+  <!-- 顶部装饰带：海波纹 -->
+  <div class="ornament-band" aria-hidden="true"></div>
+
+  <!-- 可访问性：跳转正文链接，仅聚焦时可见 -->
+  <a class="skip-link" href="#main">Skip to content / 跳到正文</a>
+
+  <!-- 顶部工具条：品牌 + 导航按钮 + 待核实开关 -->
+  <header class="site-header">
+    <div class="brand">
+      <span class="brand-seal" aria-hidden="true">译</span>
+      <div class="brand-text">
+        <p class="brand-title" id="site-title">The Order Translator · 订单的视觉翻译器</p>
+        <p class="brand-sub" id="site-subtitle">Art History × Economic Dimension · 艺术史 × 经济维度</p>
+      </div>
+    </div>
+
+    <nav class="site-nav" aria-label="Primary 主导航">
+      <a href="#intro" class="nav-btn">论点 Intro</a>
+      <a href="#cases" class="nav-btn">下单台 Order desk</a>
+      <a href="#result" class="nav-btn">收货 Delivery</a>
+      <a href="#about" class="nav-btn">来源 Sources</a>
+    </nav>
+  </header>
+
+  <main id="main">
+    <!-- ① 论点 -->
+    <section id="intro" class="section" aria-labelledby="hero-title">
+      <div id="thesis-root"><!-- rendered by script.js --></div>
+    </section>
+
+    <!-- ② 下单台：游戏仪表盘（HUD / 左场景 / 右操作 / 底提示） -->
+    <section id="cases" class="section view-game" aria-labelledby="cases-h">
+      <div class="game-head">
+        <h2 id="cases-h">Order desk 下单台</h2>
+        <p class="section-note">挑一种订单，看它被做出来、运出去。Pick an order and follow it through.</p>
+      </div>
+      <div id="cases-root" class="game-board"><!-- rendered by script.js --></div>
+      <div class="game-log" id="game-log" aria-live="polite">
+        <span class="log-tag">提示 · TIP</span>
+        <span class="log-text">点“掷骰子”前进；到站可能弹出两选一事件。Roll the die — encounters may ask you to choose.</span>
+      </div>
+    </section>
+
+    <!-- ③ 收货：验货后在这里提货 -->
+    <section id="result" class="section" aria-labelledby="result-h">
+      <h2 id="result-h" tabindex="-1">Delivery 收货</h2>
+      <p class="section-note">验完货后在这里提货。Collect your goods here.</p>
+      <div id="result-root"><!-- rendered by script.js --></div>
+    </section>
+
+    <!-- ④ 来源与待核实：默认收起 -->
+    <section id="about" class="section" aria-labelledby="about-h">
+      <h2 id="about-h">Sources 来源与参考</h2>
+      <div id="about-root"><!-- rendered by script.js --></div>
+    </section>
+  </main>
+
+  <footer class="site-footer">
+    <p id="footer-note">Draft v1.1 · UI v3.5 — historical claims reviewed by the author; image credits appear with each figure. 历史断言已由作者复核；图片出处见各图注。</p>
+  </footer>
+
+  <!-- 无 JS 时的提示（可靠运行要求） -->
+  <noscript>
+    <p class="noscript">This page renders its content with JavaScript. Please enable JavaScript. / 本页内容由 JavaScript 渲染，请启用 JavaScript。</p>
+  </noscript>
+
+  <script src="js/data.js"></script>
+  <script src="js/script.js"></script>
+</body>
+</html>

@@ -1,0 +1,480 @@
+/* ============================================================
+   V3 · 产业博弈版（扩展版 + 随机特质）
+   订单簿（6 线，随机 2 个特质）→ 接单 → 开工（选项随机成色）
+   → 运输（船期 + 事件）→ 验收；一局最多 3 单
+   ============================================================ */
+(function () {
+  "use strict";
+
+  var D = window.V3_DATA;
+  var S = window.SITE_DATA || { cases: [] };
+  var $ = function (s, r) { return (r || document).querySelector(s); };
+  var $$ = function (s, r) { return Array.prototype.slice.call((r || document).querySelectorAll(s)); };
+
+  function bi(t) { return t ? (t.en + " · " + t.zh) : ""; }
+  function zh(t) { return t ? t.zh : ""; }
+  function en(t) { return t ? t.en : ""; }
+  function money(n) { return (n < 0 ? "−" : "") + Math.abs(n).toLocaleString("en-US"); }
+  function stars(n) { var s = ""; for (var i = 0; i < 5; i++) s += i < n ? "★" : "☆"; return s; }
+  function clamp(n, a, b) { return Math.max(a, Math.min(b, n)); }
+  function lineById(id) { return D.lines.filter(function (l) { return l.id === id; })[0] || null; }
+  function caseOf(line) { return (S.cases || []).filter(function (c) { return c.id === line.caseId; })[0] || null; }
+  function clientOf() { return D.clientTypes.filter(function (c) { return c.id === state.clientId; })[0] || D.clientTypes[0]; }
+  function shipOf() { return D.shipping.filter(function (s) { return s.id === state.shipId; })[0] || null; }
+  function eventOf() { return state.event ? D.events.filter(function (e) { return e.id === state.event; })[0] : null; }
+  function tag(field) {
+    if (!field || field.sourceStatus === "human-verified") return "";
+    return ' <span class="v3-tag">（待核实 / to be verified）</span>';
+  }
+  function pickTraits(n) {
+    var pool = D.traits.slice();
+    var out = [];
+    while (out.length < n && pool.length) {
+      out.push(pool.splice(Math.floor(Math.random() * pool.length), 1)[0]);
+    }
+    return out;
+  }
+
+  var state = {
+    lineId: null,
+    stage: 1,
+    round: 1,
+    selected: [],
+    clientId: "strict",
+    shipId: null,
+    event: null,
+    bank: D.ui.startFunds,
+    craftBase: D.ui.craftStart,
+    rep: D.ui.repStart,
+    anim: 0,
+    bookTraits: {},
+    traits: [],
+    rolls: {}
+  };
+
+  /* ---------- 数字滚动 ---------- */
+  function animateNumber(el, from, to) {
+    if (!el) return;
+    var token = ++state.anim;
+    var t0 = performance.now();
+    function frame(now) {
+      if (token !== state.anim) return;
+      var k = Math.min(1, (now - t0) / 340);
+      var eased = 1 - Math.pow(1 - k, 3);
+      el.textContent = money(Math.round(from + (to - from) * eased));
+      if (k < 1) requestAnimationFrame(frame);
+      else el.textContent = money(to);
+    }
+    requestAnimationFrame(frame);
+  }
+
+  /* ---------- 特质加成 ---------- */
+  function tsum(key) { return state.traits.reduce(function (s, t) { return s + (t[key] || 0); }, 0); }
+  function tmul(key) { return state.traits.reduce(function (s, t) { return s * (t[key] || 1); }, 1); }
+  function depositNow() { return D.ui.deposit + tsum("deposit"); }
+  function baseCostNow() { return D.ui.baseCost + tsum("baseCost"); }
+  function traitShip() { return tsum("shipCost"); }
+
+  /* ---------- 数值 ---------- */
+  function opt(id) { var l = lineById(state.lineId); return l ? l.options.filter(function (o) { return o.id === id; })[0] : null; }
+  function rollOf(o) { return state.rolls[o.id] || { costMul: 1, satJ: 0, craftJ: 0, q: "—" }; }
+  function costOf(o) {
+    var r = rollOf(o);
+    var mul = r.costMul * (o.id === "perfect" ? tmul("perfectCostMul") : 1);
+    return Math.round(o.cost * mul);
+  }
+  function satOf(o) { return o.sat + rollOf(o).satJ; }
+  function craftOf(o) { return o.craft + rollOf(o).craftJ; }
+  function optionCost() { return state.selected.reduce(function (s, id) { var o = opt(id); return s + (o ? costOf(o) : 0); }, 0); }
+  function shipCost() { var s = shipOf(); return (s ? s.cost : 0) + (s ? traitShip() : 0); }
+  function eventCost() { var e = eventOf(); return e ? (e.effect.cost || 0) : 0; }
+  function costNow() { return optionCost() + shipCost() + eventCost(); }
+  function craftNow() { return clamp(state.craftBase + state.selected.reduce(function (s, id) { var o = opt(id); return s + (o ? craftOf(o) : 0); }, 0), 0, D.ui.craftMax); }
+  function satNow() {
+    var c = clientOf();
+    var s = state.selected.reduce(function (sum, id) { var o = opt(id); return sum + (o ? satOf(o) : 0); }, 0);
+    var sh = shipOf(); if (sh) s += sh.sat;
+    var ev = eventOf(); if (ev) s += ev.effect.sat || 0;
+    s += c.satBonus + tsum("sat");
+    if (state.selected.some(function (id) { var o = opt(id); return o && o.redLine; })) s -= c.redPenalty;
+    return s;
+  }
+  function marketNow() { return Math.round(state.selected.reduce(function (s, id) { var o = opt(id); return s + (o ? o.market : 0); }, 0) * clientOf().marketMul); }
+  function fundsNow() { return state.bank + depositNow() - costNow(); }
+  function starsFor(sat) { return sat >= 5 ? 5 : sat >= 3 ? 4 : sat >= 1 ? 3 : sat >= -1 ? 2 : 1; }
+
+  /* ---------- 订单簿 ---------- */
+  function traitChips(traits) {
+    return traits.map(function (t) {
+      return '<span class="v3-trait" title="' + zh(t.desc) + '">' + zh(t.label) + '</span>';
+    }).join("");
+  }
+
+  function renderBook() {
+    var root = $("#v3-orders");
+    D.lines.forEach(function (l) {
+      if (!state.bookTraits[l.id]) state.bookTraits[l.id] = pickTraits(2);
+    });
+    root.innerHTML = D.lines.map(function (l) {
+      var diff = "";
+      for (var i = 0; i < 5; i++) diff += i < l.difficulty ? "◆" : "◇";
+      var traits = state.bookTraits[l.id];
+      return '<article class="v3-order" data-line="' + l.id + '">' +
+        '<div class="v3-order-cover"><img src="' + l.cover + '" alt="' + zh(l.title) + '"></div>' +
+        '<div class="v3-order-top"><span class="v3-roman">' + l.roman + '</span><span class="v3-era">' + l.tag + '</span></div>' +
+        '<h3>' + zh(l.title) + '</h3>' +
+        '<p class="v3-order-en">' + en(l.title) + '</p>' +
+        '<div class="v3-traits">' + traitChips(traits) + '</div>' +
+        '<dl class="v3-order-meta">' +
+          '<div><dt>技法</dt><dd>' + bi(l.technique) + '</dd></div>' +
+          '<div><dt>技艺要求</dt><dd class="v3-diff">' + diff + '</dd></div>' +
+        '</dl>' +
+        '<p class="v3-order-red"><b>底线</b>' + bi(l.redLine) + '</p>' +
+        '<div class="v3-order-foot">' +
+          '<span class="v3-order-price">基础价 ' + money(l.basePrice) + ' ' + zh(D.ui.currency) + '</span>' +
+          '<button type="button" class="v3-btn primary" data-take="' + l.id + '">揭榜接单 →</button>' +
+        '</div>' +
+      '</article>';
+    }).join("");
+    $$("[data-take]", root).forEach(function (b) { b.onclick = function () { startLine(b.getAttribute("data-take")); }; });
+  }
+
+  function startLine(id) {
+    state.lineId = id;
+    state.stage = 1;
+    state.round = 1;
+    state.selected = [];
+    state.clientId = "strict";
+    state.shipId = null;
+    state.event = null;
+    state.bank = D.ui.startFunds;
+    state.rep = D.ui.repStart;
+    state.traits = (state.bookTraits[id] || pickTraits(2)).slice();
+    state.rolls = {};
+    state.craftBase = clamp(D.ui.craftStart + tsum("craft"), 0, D.ui.craftMax);
+    $("#v3-book").hidden = true;
+    $("#v3-game").hidden = false;
+    var l = lineById(id);
+    $("#v3-stage-title").textContent = zh(l.title) + " · " + en(l.title);
+    renderGame();
+    window.scrollTo({ top: 0, behavior: "smooth" });
+  }
+
+  function backToBook() {
+    $("#v3-game").hidden = true;
+    $("#v3-book").hidden = false;
+    window.scrollTo({ top: 0, behavior: "smooth" });
+  }
+
+  /* ---------- 游戏屏 ---------- */
+  function renderGame() { renderSteps(); renderScene(); renderPanel(); }
+
+  function renderSteps() {
+    $("#v3-steps").innerHTML = D.copy.stages.map(function (s, i) {
+      var n = i + 1;
+      var cls = "v3-step" + (n === state.stage ? " is-current" : "") + (n < state.stage ? " is-done" : "");
+      return '<li class="' + cls + '"><b>' + (n < state.stage ? "✓" : n) + '</b><span>' + s.zh + '<em>' + s.en + '</em></span></li>';
+    }).join("");
+  }
+
+  function renderScene() {
+    var l = lineById(state.lineId);
+    var key = "stage" + Math.min(state.stage, 3);
+    var img = l.images[key];
+    $("#v3-image").src = img.src;
+    $("#v3-image").alt = img.alt;
+    $("#v3-caption").innerHTML = '<b>' + D.copy.stages[state.stage - 1].zh + '</b> — ' + zh(img.caption);
+  }
+
+  function statsHTML() {
+    var craft = craftNow();
+    var redTouched = state.selected.some(function (id) { var o = opt(id); return o && o.redLine; });
+    return '<div class="v3-stats">' +
+      '<div class="v3-stat"><span>第 ' + state.round + ' / ' + D.ui.maxRounds + ' 单 · 资金</span><b id="v3-funds">' + money(fundsNow()) + '</b></div>' +
+      '<div class="v3-stat"><span>技艺</span><b>' + craft + ' / ' + D.ui.craftMax + '</b>' +
+        '<div class="v3-meter"><i style="width:' + Math.round(craft / D.ui.craftMax * 100) + '%"></i></div></div>' +
+      '<div class="v3-stat"><span>声誉</span><b>' + state.rep + '</b></div>' +
+      '<div class="v3-stat v3-stat-red"><span>客户底线</span><p>' + bi(lineById(state.lineId).redLine) + '</p>' +
+        (redTouched ? '<em class="v3-alert">⚠ 已触碰（满意度 −' + clientOf().redPenalty + '）</em>' : '') + '</div>' +
+      '<div class="v3-stat"><span>预估满意度</span><b class="v3-stars">' + stars(starsFor(satNow())) + '</b></div>' +
+    '</div>';
+  }
+
+  function panelTraits() {
+    return '<div class="v3-traits v3-traits-inline">' + traitChips(state.traits) +
+      '<span class="v3-traits-note">本单随机特质</span></div>';
+  }
+
+  /* ---------- 阶段 1 ---------- */
+  function renderPanel() {
+    if (state.stage === 1) return renderStage1();
+    if (state.stage === 2) return renderStage2();
+    if (state.stage === 3) return renderStage3();
+    return renderStage4();
+  }
+
+  function renderStage1() {
+    var l = lineById(state.lineId);
+    var c = caseOf(l);
+    var clients = D.clientTypes.map(function (t) {
+      return '<button type="button" class="v3-client' + (t.id === state.clientId ? " is-chosen" : "") + '" data-client="' + t.id + '">' +
+        '<b>' + zh(t.label) + '</b><small>' + zh(t.desc) + '</small></button>';
+    }).join("");
+    var facts = "";
+    if (c) {
+      facts += '<p><b>时空</b>' + bi(c.timePlace) + tag(c.timePlace) + '</p>';
+      facts += '<p><b>订单带来什么</b>' + bi(c.sourceImage) + tag(c.sourceImage) + '</p>';
+    }
+    $("#v3-panel").innerHTML =
+      '<h3>1 · 接单<small>先定客户；本单已有两个随机特质</small></h3>' +
+      panelTraits() +
+      '<div class="v3-clients">' + clients + '</div>' +
+      '<ul class="v3-brief">' + l.brief.map(function (b) { return '<li>' + bi(b) + '</li>'; }).join("") + '</ul>' +
+      '<details class="v3-details"><summary>订单档案 · dossier（点开）</summary>' + facts + '</details>' +
+      statsHTML() +
+      '<button type="button" class="v3-btn primary" id="v3-accept">接单（定金 +' + money(depositNow()) + ' ' + zh(D.ui.currency) + '）→</button>';
+
+    $$("[data-client]").forEach(function (b) {
+      b.onclick = function () { state.clientId = b.getAttribute("data-client"); renderStage1(); };
+    });
+    $("#v3-accept").onclick = function () {
+      state.stage = 2;
+      renderGame();
+      var el = $("#v3-funds");
+      if (el) { var to = fundsNow(); el.textContent = money(state.bank); animateNumber(el, state.bank, to); }
+    };
+  }
+
+  /* ---------- 阶段 2 ---------- */
+  function renderStage2() {
+    var l = lineById(state.lineId);
+    var craft = craftNow();
+    var options = l.options.map(function (o) {
+      var on = state.selected.indexOf(o.id) !== -1;
+      var locked = o.reqCraft && o.reqCraft > craft;
+      var r = rollOf(o);
+      var cost = costOf(o);
+      var chips = '<span class="price">' + (cost === 0 ? "0" : (cost > 0 ? "−" + Math.abs(cost) : "+" + Math.abs(cost))) + '</span>';
+      var rollLine = on ? '<small class="roll">成色 ' + r.q + ' · 满意度 ' + (satOf(o) >= 0 ? "+" : "") + satOf(o) + (craftOf(o) ? ' · 技艺 +' + craftOf(o) : '') + '</small>' : '';
+      return '<button type="button" class="v3-option" data-id="' + o.id + '" aria-pressed="' + on + '"' + (locked ? " disabled" : "") + '>' +
+        '<span class="mark" aria-hidden="true">' + (on ? "✓" : "＋") + '</span>' +
+        '<span class="label">' + zh(o.label) + '<small>' + en(o.label) + '</small>' +
+          (o.redLine ? '<small class="risk">⚠ 触底线</small>' : '') +
+          (locked ? '<small class="lock">需技艺 ' + o.reqCraft + '</small>' : '') +
+          rollLine +
+        '</span>' +
+        '<span class="chips">' + chips + '</span>' +
+      '</button>';
+    }).join("");
+
+    $("#v3-panel").innerHTML =
+      '<h3>2 · 开工<small>每个选项会掷一次“成色”，结果当场显示</small></h3>' +
+      panelTraits() +
+      statsHTML() +
+      '<div class="v3-options">' + options + '</div>' +
+      '<button type="button" class="v3-btn primary" id="v3-deliver"' + (state.selected.length ? "" : " disabled") + '>装船发运 →</button>';
+
+    $$(".v3-option").forEach(function (b) { b.onclick = function () { toggleOption(b.getAttribute("data-id")); }; });
+    $("#v3-deliver").onclick = function () { if (state.selected.length) { state.stage = 3; renderGame(); } };
+  }
+
+  function toggleOption(id) {
+    var before = fundsNow();
+    var i = state.selected.indexOf(id);
+    if (i === -1) {
+      state.selected.push(id);
+      var o = opt(id);
+      if (!state.rolls[id]) {
+        var f = 0.85 + Math.random() * 0.3;
+        var mul = f * (id === "perfect" ? tmul("perfectCostMul") : 1);
+        var rolled = Math.round(o.cost * mul);
+        state.rolls[id] = {
+          costMul: f,
+          satJ: Math.floor(Math.random() * 3) - 1,
+          craftJ: Math.random() < 0.25 ? 1 : 0,
+          q: rolled < o.cost ? "顺" : (rolled > o.cost ? "背" : "中")
+        };
+      }
+    } else {
+      state.selected.splice(i, 1);
+    }
+    state.selected = state.selected.filter(function (sid) {
+      var o = opt(sid);
+      return !(o && o.reqCraft && o.reqCraft > craftNow());
+    });
+    renderStage2();
+    var el = $("#v3-funds");
+    if (el) { el.textContent = money(before); animateNumber(el, before, fundsNow()); }
+  }
+
+  /* ---------- 阶段 3：运输 ---------- */
+  function renderStage3() {
+    var ships = D.shipping.map(function (s) {
+      var real = s.cost + traitShip();
+      return '<button type="button" class="v3-ship' + (s.id === state.shipId ? " is-chosen" : "") + '" data-ship="' + s.id + '"' + (state.event ? " disabled" : "") + '>' +
+        '<b>' + zh(s.label) + '</b>' +
+        '<span>' + (real >= 0 ? "船费 +" + money(real) : "省 " + money(-real)) + '</span>' +
+        '<small>延误风险 ' + Math.round(s.risk * 100) + '% · 满意度 ' + (s.sat >= 0 ? "+" + s.sat : s.sat) + '</small>' +
+      '</button>';
+    }).join("");
+    var ev = eventOf();
+    var evHTML = ev ? '<div class="v3-event"><b>航行事件 · ' + zh(ev.label) + '</b><p>' + en(ev.label) + '</p>' +
+      '<p>' + (ev.effect.sat ? "满意度 " + (ev.effect.sat > 0 ? "+" : "") + ev.effect.sat + " · " : "") +
+      (ev.effect.cost ? "额外费用 −" + ev.effect.cost : "无额外费用") + '</p></div>' : "";
+
+    $("#v3-panel").innerHTML =
+      '<h3>3 · 运输<small>选船期，然后听天由命一次</small></h3>' +
+      panelTraits() +
+      statsHTML() +
+      '<div class="v3-ships">' + ships + '</div>' +
+      evHTML +
+      '<button type="button" class="v3-btn primary" id="v3-ship-go"' + (state.shipId ? "" : " disabled") + '>' +
+        (state.event ? "继续 → 验收" : "装船 →") + '</button>';
+
+    $$("[data-ship]").forEach(function (b) {
+      b.onclick = function () { state.shipId = b.getAttribute("data-ship"); state.event = null; renderStage3(); };
+    });
+    $("#v3-ship-go").onclick = function () {
+      if (!state.shipId) return;
+      if (!state.event) {
+        var risk = shipOf().risk;
+        state.event = Math.random() < risk ? "storm" : (Math.random() < 0.5 ? "tailwind" : "customs");
+        renderStage3();
+      } else {
+        state.stage = 4;
+        renderGame();
+      }
+    };
+  }
+
+  /* ---------- 阶段 4：验收 ---------- */
+  function compute() {
+    var l = lineById(state.lineId);
+    var c = clientOf();
+    var cost = costNow();
+    var craft = craftNow();
+    var sat = satNow();
+    var st = starsFor(sat);
+    var base = Math.round(l.basePrice * (1 + D.ui.roundBoost * (state.round - 1)) * tmul("priceMul"));
+    var price = Math.max(0, base + sat * D.ui.satPerPoint + craft * D.ui.craftPerPoint + marketNow());
+    var returnRisk = st <= 2;
+    var penalty = returnRisk ? D.ui.returnPenalty : 0;
+    var paid = Math.max(0, price - penalty);
+    var minStars = Math.max(1, c.repeatMinStars + tsum("repeatStarBonus"));
+    var repeat = st >= minStars &&
+      (depositNow() + paid - baseCostNow() - cost) >= D.ui.repeatMinNet &&
+      (state.selected.indexOf("integrate") !== -1 || craft >= 3);
+    var repeatDeposit = repeat ? D.ui.repeatDeposit : 0;
+    var net = depositNow() + paid + repeatDeposit - baseCostNow() - cost;
+    var rep = state.rep + (returnRisk ? -10 : (st >= 4 ? 5 : 0));
+    return { base: base, cost: cost, craft: craft, sat: sat, stars: st, price: price, penalty: penalty,
+             paid: paid, repeat: repeat, repeatDeposit: repeatDeposit, net: net, rep: rep,
+             redTouched: state.selected.some(function (id) { var o = opt(id); return o && o.redLine; }) };
+  }
+
+  function evidence(option) {
+    var c = caseOf(lineById(state.lineId));
+    if (!c) return "";
+    if (option.source === "integration") {
+      var found = (c.exchange || []).filter(function (x) { return x.id === "integration"; })[0];
+      return found ? '<p>' + bi(found.judgment) + '</p>' : "";
+    }
+    var block = c.adaptation && c.adaptation[option.source];
+    if (!block) return "";
+    return '<p>' + bi(block.explanation) + '</p>' +
+      (block.items ? '<ul>' + block.items.slice(0, 2).map(function (x) { return "<li>" + bi(x) + "</li>"; }).join("") + '</ul>' : "");
+  }
+
+  function renderStage4() {
+    var l = lineById(state.lineId);
+    var s = compute();
+    var rows = state.selected.map(function (id) {
+      var o = opt(id);
+      var c = costOf(o);
+      var amount = c === 0 ? "0" : (c > 0 ? "−" + money(c) : "+" + money(Math.abs(c)));
+      return '<tr><td>' + zh(o.label) + ' <span class="v3-roll">成色 ' + rollOf(o).q + '</span></td><td class="num">' + amount + '</td></tr>' +
+        '<tr class="v3-note-row"><td colspan="2"><details class="v3-details"><summary>依据 · V1 ' + o.ref + '（点开）</summary>' +
+          evidence(o) + (o.redLine ? '<p class="v3-alert">⚠ 触底线：满意度 −' + clientOf().redPenalty + '</p>' : '') +
+        '</details></td></tr>';
+    }).join("");
+    var sh = shipOf();
+    var ev = eventOf();
+    var verdicts = [];
+    verdicts.push(s.stars >= 4 ? D.copy.verdict.starHigh : (s.stars >= 3 ? D.copy.verdict.starMid : D.copy.verdict.starLow));
+    if (s.redTouched) verdicts.push(D.copy.verdict.redLine);
+    if (s.returnRisk) verdicts.push(D.copy.verdict.return);
+    if (s.repeat) verdicts.push(D.copy.verdict.repeat);
+
+    var nextBtn = state.round < D.ui.maxRounds
+      ? '<button type="button" class="v3-btn primary" id="v3-next-round">接下一单（第 ' + (state.round + 1) + ' 单）→</button>'
+      : '<button type="button" class="v3-btn primary" id="v3-total">结束经营，看总账 →</button>';
+
+    $("#v3-panel").innerHTML =
+      '<h3>4 · 验收<small>' + zh(clientOf().label) + ' · 第 ' + state.round + ' 单</small></h3>' +
+      panelTraits() +
+      '<div class="v3-stars-big">' + stars(s.stars) + '<span>' + s.stars + ' / 5 · 满意度</span></div>' +
+      '<p class="v3-final-stats">技艺 ' + s.craft + ' / ' + D.ui.craftMax + ' · 声誉 ' + state.rep + ' → <b>' + s.rep + '</b></p>' +
+      '<table class="v3-ledger">' +
+        '<thead><tr><th>收支 · Ledger</th><th>' + zh(D.ui.currency) + ' · ' + en(D.ui.currency) + '</th></tr></thead><tbody>' +
+          '<tr><td>定金</td><td class="num pos">+' + money(depositNow()) + '</td></tr>' +
+          rows +
+          (sh ? '<tr><td>船期 · ' + zh(sh.label) + (traitShip() ? '（特质 +' + traitShip() + '）' : '') + '</td><td class="num ' + (sh.cost + traitShip() >= 0 ? "neg" : "pos") + '">' + (sh.cost + traitShip() >= 0 ? "−" : "+") + money(Math.abs(sh.cost + traitShip())) + '</td></tr>' : "") +
+          (ev ? '<tr><td>事件 · ' + zh(ev.label) + '</td><td class="num ' + (ev.effect.cost ? "neg" : "") + '">' + (ev.effect.cost ? "−" + money(ev.effect.cost) : "0") + '</td></tr>' : "") +
+          '<tr><td>基础成本' + (tsum("baseCost") ? '（特质 +' + tsum("baseCost") + '）' : '') + '</td><td class="num neg">−' + money(baseCostNow()) + '</td></tr>' +
+          '<tr><td>成交价<br><small>基础 ' + money(s.base) + ' + 满意度 ' + (s.sat * D.ui.satPerPoint >= 0 ? "+" : "") + money(s.sat * D.ui.satPerPoint) + ' + 技艺 ' + (s.craft * D.ui.craftPerPoint) + ' + 市场 ' + money(marketNow()) + '</small></td><td class="num pos">+' + money(s.price) + '</td></tr>' +
+          (s.penalty ? '<tr><td>退货扣款</td><td class="num neg">−' + money(s.penalty) + '</td></tr>' : "") +
+          (s.repeatDeposit ? '<tr><td>下一年重订定金</td><td class="num pos">+' + money(s.repeatDeposit) + '</td></tr>' : "") +
+          '<tr class="total"><td>净赚</td><td class="num ' + (s.net >= 0 ? "pos" : "neg") + '">' + money(s.net) + '</td></tr>' +
+        '</tbody>' +
+      '</table>' +
+      '<div class="v3-verdict">' + verdicts.map(function (v) { return "<p>" + bi(v) + "</p>"; }).join("") + '</div>' +
+      '<p class="v3-ref-line">资金 ' + money(state.bank) + ' → ' + money(state.bank + s.net) + '</p>' +
+      '<div class="v3-btn-row">' + nextBtn + '<button type="button" class="v3-btn" id="v3-book-again">回订单簿</button></div>';
+
+    if (state.round < D.ui.maxRounds) {
+      $("#v3-next-round").onclick = function () {
+        state.bank += s.net;
+        state.craftBase = s.craft;
+        state.rep = s.rep;
+        state.round += 1;
+        state.stage = 1;
+        state.selected = [];
+        state.shipId = null;
+        state.event = null;
+        state.rolls = {};
+        state.traits = pickTraits(2);
+        state.clientId = D.clientTypes[Math.floor(Math.random() * D.clientTypes.length)].id;
+        renderGame();
+        window.scrollTo({ top: 0, behavior: "smooth" });
+      };
+    } else {
+      $("#v3-total").onclick = function () { state.bank += s.net; state.craftBase = s.craft; state.rep = s.rep; renderTotal(); };
+    }
+    $("#v3-book-again").onclick = backToBook;
+  }
+
+  function renderTotal() {
+    $("#v3-panel").innerHTML =
+      '<h3>总账<small>三单经营结果</small></h3>' +
+      '<p class="v3-lead">你以 ' + money(D.ui.startFunds) + ' ' + zh(D.ui.currency) + ' 起本，做完 ' + D.ui.maxRounds + ' 单。</p>' +
+      '<ul class="v3-brief">' +
+        '<li>期末资金：<b>' + money(state.bank) + ' ' + zh(D.ui.currency) + '</b></li>' +
+        '<li>作坊技艺：<b>' + state.craftBase + ' / ' + D.ui.craftMax + '</b></li>' +
+        '<li>声誉：<b>' + state.rep + '</b></li>' +
+      '</ul>' +
+      '<div class="v3-summary">' + zh(D.copy.summary) + '<small>' + en(D.copy.summary) + '</small></div>' +
+      '<div class="v3-btn-row"><button type="button" class="v3-btn primary" id="v3-again">再走一局 ↺</button>' +
+      '<button type="button" class="v3-btn" id="v3-book-again2">回订单簿</button></div>';
+    $("#v3-again").onclick = function () { startLine(state.lineId); };
+    $("#v3-book-again2").onclick = backToBook;
+  }
+
+  /* ---------- 启动 ---------- */
+  function init() {
+    if (!D) return;
+    renderBook();
+    $("#v3-back").onclick = backToBook;
+  }
+
+  document.addEventListener("DOMContentLoaded", init);
+})();

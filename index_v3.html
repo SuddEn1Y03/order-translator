@@ -1,0 +1,65 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>The Order Translator · V3 — Trade game / 产业博弈版</title>
+  <meta name="description" content="V3: choose one of six export product lines, negotiate cost, craftsmanship and the client's red line, then settle with satisfaction stars and repeat orders.">
+  <link rel="stylesheet" href="css/style_v3.css">
+</head>
+<body class="v3">
+  <header class="v3-header">
+    <div class="v3-brand">
+      <span class="v3-seal" aria-hidden="true">译</span>
+      <div>
+        <p class="v3-title">The Order Translator · V3</p>
+        <p class="v3-sub">订单的视觉翻译器 · 产业博弈版 / Trade game</p>
+      </div>
+    </div>
+    <nav class="v3-nav">
+      <a href="index_v1.html">V1 桌游版</a>
+      <a href="index_v2.html">V2 单线版</a>
+    </nav>
+  </header>
+
+  <main class="v3-main">
+    <!-- 订单簿 -->
+    <section class="v3-book" id="v3-book" aria-labelledby="v3-book-title">
+      <div class="v3-book-head">
+        <h1 id="v3-book-title">订单簿 · Order book</h1>
+        <p>六条商品线，六种翻译难题。揭一张榜，用银元、技艺与客户底线做一次产业博弈。</p>
+      </div>
+      <div class="v3-orders" id="v3-orders"></div>
+      <p class="v3-book-note">
+        银元为模拟数值；历史文案复用 V1，并已由作者复核。
+      </p>
+    </section>
+
+    <!-- 游戏区 -->
+    <section class="v3-game" id="v3-game" hidden aria-labelledby="v3-stage-title">
+      <div class="v3-game-head">
+        <button type="button" class="v3-back" id="v3-back">← 回订单簿</button>
+        <h2 id="v3-stage-title">—</h2>
+      </div>
+      <ol class="v3-steps" id="v3-steps"></ol>
+
+      <div class="v3-board">
+        <div class="v3-scene">
+          <div class="v3-frame"><img id="v3-image" alt=""></div>
+          <p class="v3-caption" id="v3-caption"></p>
+        </div>
+        <div class="v3-panel" id="v3-panel" aria-live="polite"></div>
+      </div>
+    </section>
+  </main>
+
+  <footer class="v3-footer">
+    <span>Historical copy reused from V1 · claims reviewed by the author</span>
+    <span>Static HTML / CSS / JS · no external libraries</span>
+  </footer>
+
+  <script src="js/data.js"></script>
+  <script src="js/data_v3.js"></script>
+  <script src="js/script_v3.js"></script>
+</body>
+</html>

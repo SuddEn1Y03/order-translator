@@ -1,0 +1,91 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>The Order Translator · V4.2 — Trade game</title>
+  <meta name="description" content="V4.2: an English-first trade game on cultural translation. Six order variants across three case families; weigh cost, craft and the client's red line, then settle with satisfaction stars and repeat orders.">
+  <link rel="stylesheet" href="css/style_v42.css">
+</head>
+<body class="v3 v4 v41">
+  <header class="v3-header">
+    <div class="v3-brand">
+      <span class="v3-seal" aria-hidden="true">译</span>
+      <div>
+        <p class="v3-title">The Order Translator · V4.2</p>
+        <p class="v3-sub">订单的视觉翻译器 · A trade game on cultural translation</p>
+      </div>
+    </div>
+    <nav class="v3-nav">
+      <a href="index_v1.html">V1 Board game</a>
+      <a href="index_v2.html">V2 Single line</a>
+      <a href="index_v3.html">V3</a>
+      <a href="index_v4.html">V4</a>
+      <a href="index_v41.html">V4.1</a>
+      <button type="button" class="v3-help" id="v4-help-btn">How to play</button>
+    </nav>
+  </header>
+
+  <main class="v3-main">
+    <section class="v3-book" id="v3-book" aria-labelledby="v3-book-title">
+      <div class="v3-book-head">
+        <h1 id="v3-book-title">Order book</h1>
+        <p>Six product lines, six translation problems. Pick one and negotiate silver dollars, craft, and the client's red line.</p>
+      </div>
+
+      <section class="v42-thesis" aria-label="Argument and period">
+        <p class="v42-kicker">The argument · Period IV</p>
+        <p class="v42-claim">Art knowledge crossed cultures as a commodity only when the producing side institutionalized its adaptation — selection, translation, repeat orders.</p>
+        <p class="v42-meta">Period IV: Enlightenment &amp; Industrial Modernity (late 17th century–1945) · Canton (Guangzhou), 18th century</p>
+      </section>
+
+      <p class="v42-families"><b>Three case families, six order variants:</b> Armorial porcelain (Ⅰ–Ⅱ) · Export painting (Ⅲ–Ⅳ) · Fans &amp; lacquer (Ⅴ–Ⅵ). The six orders are variants within the three cases, not six separate cases.</p>
+
+      <div id="v4-continue"></div>
+      <div class="v3-orders" id="v3-orders"></div>
+      <p class="v3-book-note">
+        Silver dollars are simulated values. Historical copy is reused from V1 and reviewed by the author.
+      </p>
+    </section>
+
+    <section class="v3-game" id="v3-game" hidden aria-labelledby="v3-stage-title">
+      <div class="v3-game-head">
+        <button type="button" class="v3-back" id="v3-back">← Order book</button>
+        <h2 id="v3-stage-title">—</h2>
+      </div>
+      <ol class="v3-steps" id="v3-steps"></ol>
+
+      <div class="v3-board">
+        <div class="v3-scene">
+          <div class="v3-frame"><img id="v3-image" alt="" decoding="async"></div>
+          <p class="v3-caption" id="v3-caption"></p>
+        </div>
+        <div class="v3-panel" id="v3-panel" aria-live="polite"></div>
+      </div>
+    </section>
+  </main>
+
+  <footer class="v3-footer">
+    <span>Historical copy reused from V1 · claims reviewed by the author</span>
+    <span>Static HTML / CSS / JS · no external libraries</span>
+  </footer>
+
+  <!-- How to play -->
+  <div class="v4-modal" id="v4-help" hidden>
+    <div class="v4-modal-card" role="dialog" aria-modal="true" aria-labelledby="v4-help-title">
+      <h2 id="v4-help-title">How to play</h2>
+      <ol class="v4-help-list">
+        <li><b>Pick an order.</b> Six product lines, six translation problems. Read the client's red line first.</li>
+        <li><b>Make choices.</b> Every option carries cost, satisfaction, craft and risk; each selection rolls once for quality.</li>
+        <li><b>Read the ledger.</b> Stars, net profit and whether the client reorders. Open “Evidence” for the V1 notes.</li>
+      </ol>
+      <p class="v4-help-note">Up to three orders per run. Funds, craft and reputation carry over.</p>
+      <button type="button" class="v3-btn primary" id="v4-help-close">Start</button>
+    </div>
+  </div>
+
+  <script src="js/data.js"></script>
+  <script src="js/data_v42.js"></script>
+  <script src="js/script_v42.js"></script>
+</body>
+</html>
